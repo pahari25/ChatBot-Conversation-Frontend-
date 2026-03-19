@@ -1,0 +1,1518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AWWA - Badi-Didi Conversation Tracking</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #964B00;
+            --primary-dark: #6B3400;
+            --secondary: #FDB813;
+            --accent: #FB8C00;
+            --bg: #FFFDF5;
+            --text: #4E342E;
+            --radius: 8px;
+            --cream: #FFF8E1;
+        }
+        
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background: linear-gradient(135deg, #6B3400 0%, #964B00 25%, #8B4513 50%, #964B00 75%, #6B3400 100%);
+            background-size: 400% 400%;
+            animation: gradientShift 15s ease infinite;
+            position: relative;
+        }
+        
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: 
+                radial-gradient(circle at 20% 30%, rgba(253, 184, 19, 0.15) 0%, transparent 50%),
+                radial-gradient(circle at 80% 70%, rgba(251, 140, 0, 0.12) 0%, transparent 50%);
+            pointer-events: none;
+            z-index: 0;
+        }
+        
+        @keyframes gradientShift {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+        
+        .card { 
+            background: linear-gradient(135deg, #FFFDF5 0%, #FFF8E1 100%);
+            border-radius: var(--radius);
+            box-shadow: 0 20px 60px -15px rgba(150, 75, 0, 0.2), 0 0 0 1px rgba(253, 184, 19, 0.2);
+            padding: 32px;
+            position: relative;
+            backdrop-filter: blur(10px);
+        }
+        
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, var(--secondary) 0%, var(--primary) 50%, var(--secondary) 100%);
+            border-radius: var(--radius) var(--radius) 0 0;
+        }
+        
+        .stat-card { 
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .stat-card:hover { 
+            transform: translateY(-8px) scale(1.02);
+            box-shadow: 0 30px 60px -15px rgba(150, 75, 0, 0.3), 0 0 0 1px rgba(253, 184, 19, 0.3);
+        }
+        
+        .gradient-text { 
+            background: linear-gradient(135deg, var(--secondary) 0%, var(--primary) 50%, var(--accent) 100%);
+            background-size: 200% 200%;
+            -webkit-background-clip: text; 
+            background-clip: text; 
+            -webkit-text-fill-color: transparent;
+            animation: shimmer 3s ease-in-out infinite;
+            font-family: 'Playfair Display', serif;
+        }
+        
+        @keyframes shimmer {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+        
+        @keyframes fadeIn { 
+            from { opacity: 0; transform: translateY(20px); } 
+            to { opacity: 1; transform: translateY(0); } 
+        }
+        
+        .animate-fade-in { animation: fadeIn 0.8s ease-out; }
+        
+        .chat-bubble-user {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+            color: white;
+            border-radius: 18px 18px 4px 18px;
+            margin-left: auto;
+            max-width: 85%;
+        }
+        
+        .chat-bubble-assistant {
+            background: linear-gradient(135deg, rgba(253, 184, 19, 0.2) 0%, rgba(251, 140, 0, 0.15) 100%);
+            border: 1px solid rgba(150, 75, 0, 0.2);
+            color: var(--text);
+            border-radius: 18px 18px 18px 4px;
+            max-width: 85%;
+        }
+        
+        .chat-bubble-assistant a {
+            color: var(--primary);
+            text-decoration: underline;
+            font-weight: 600;
+        }
+        
+        .chat-bubble-assistant a:hover {
+            color: var(--accent);
+        }
+        
+        .conversation-card {
+            transition: all 0.3s ease;
+        }
+        
+        .conversation-card:hover {
+            box-shadow: 0 12px 40px -10px rgba(150, 75, 0, 0.2);
+        }
+        
+        .conversation-card.collapsed .chat-messages {
+            display: none;
+        }
+        
+        .conversation-card.expanded .chat-messages {
+            display: block;
+        }
+        
+        .search-input:focus {
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(150, 75, 0, 0.3);
+        }
+        
+        h1, h2, h3 {
+            font-family: 'Playfair Display', serif;
+        }
+        
+        .nav-tab.active {
+            background: linear-gradient(135deg, #FDB813 0%, #FB8C00 100%);
+            color: #4E342E;
+            border-right: 4px solid var(--primary-dark);
+            box-shadow: 0 8px 16px -10px rgba(150, 75, 0, 0.55);
+        }
+        
+        .nav-tab:hover:not(.active) {
+            background: rgba(150, 75, 0, 0.08);
+        }
+        
+        .header-logo-box {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary) 50%, var(--accent) 100%);
+            border-radius: var(--radius);
+            padding: 12px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+        .header-logo-box img { filter: drop-shadow(0 2px 8px rgba(253, 184, 19, 0.5)); }
+        
+        /* Staggered animations */
+        .animate-stagger-1 { animation: fadeInUp 0.6s ease-out 0.1s both; }
+        .animate-stagger-2 { animation: fadeInUp 0.6s ease-out 0.2s both; }
+        .animate-stagger-3 { animation: fadeInUp 0.6s ease-out 0.3s both; }
+        .animate-stagger-4 { animation: fadeInUp 0.6s ease-out 0.4s both; }
+        .animate-stagger-5 { animation: fadeInUp 0.6s ease-out 0.5s both; }
+        .animate-stagger-6 { animation: fadeInUp 0.6s ease-out 0.6s both; }
+        
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(24px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-4px); }
+        }
+        
+        @keyframes pulse-soft {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        
+        @keyframes scaleIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        
+        .section-transition {
+            animation: scaleIn 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+        
+        .stat-card .stat-value {
+            transition: transform 0.3s ease;
+        }
+        
+        .stat-card:hover .stat-value {
+            transform: scale(1.05);
+        }
+        
+        .card-chart {
+            transition: box-shadow 0.3s ease, transform 0.3s ease;
+        }
+        
+        .card-chart:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 24px 48px -12px rgba(150, 75, 0, 0.25);
+        }
+        
+        .nav-tab {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border-radius: 0 12px 12px 0;
+        }
+        
+        .header-logo-box {
+            animation: float 4s ease-in-out infinite;
+        }
+        
+        .loading-dot { animation: pulse-soft 1.4s ease-in-out infinite both; }
+        .loading-dot:nth-child(2) { animation-delay: 0.2s; }
+        .loading-dot:nth-child(3) { animation-delay: 0.4s; }
+        
+        .chart-container {
+            position: relative;
+            transition: opacity 0.5s ease;
+        }
+        
+        .glass-card {
+            background: linear-gradient(135deg, rgba(255, 253, 245, 0.95) 0%, rgba(255, 248, 225, 0.9) 100%);
+            backdrop-filter: blur(12px);
+        }
+
+        .table-chip {
+            display: inline-block;
+            margin: 2px 4px 2px 0;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 11px;
+            line-height: 1.4;
+            font-weight: 600;
+            border: 1px solid rgba(150, 75, 0, 0.2);
+            background: rgba(253, 184, 19, 0.16);
+            color: var(--primary-dark);
+        }
+
+        .dashboard-table {
+            table-layout: auto;
+            width: 100%;
+        }
+
+        .dashboard-table th {
+            white-space: normal;
+            font-size: 12px;
+            letter-spacing: 0.02em;
+            line-height: 1.3;
+            color: #5f4a41;
+            background: rgba(253, 184, 19, 0.14);
+            border-bottom: 1px solid rgba(150, 75, 0, 0.14);
+            border-right: 1px solid rgba(150, 75, 0, 0.10);
+            word-break: break-word;
+        }
+
+        .dashboard-table td {
+            vertical-align: top;
+            font-size: 12px;
+            color: #4E342E;
+            border-bottom: 1px solid rgba(150, 75, 0, 0.10);
+            border-right: 1px solid rgba(150, 75, 0, 0.08);
+            word-wrap: break-word;
+            word-break: break-word;
+        }
+
+        .dashboard-table tr:hover td {
+            background: rgba(253, 184, 19, 0.06);
+        }
+
+        .dashboard-table th:first-child,
+        .dashboard-table td:first-child {
+            border-left: 1px solid rgba(150, 75, 0, 0.10);
+        }
+
+        /* Keep long right-side headers readable */
+        .dashboard-table th:nth-child(11),
+        .dashboard-table td:nth-child(11) {
+            min-width: 170px;
+        }
+
+        .dashboard-table th:nth-child(12),
+        .dashboard-table td:nth-child(12) {
+            min-width: 170px;
+        }
+
+        /* Keep Date/Time/Duration/Language columns on a single line */
+        .dashboard-table th:nth-child(3),
+        .dashboard-table th:nth-child(4),
+        .dashboard-table th:nth-child(5),
+        .dashboard-table th:nth-child(6),
+        .dashboard-table th:nth-child(7),
+        .dashboard-table td:nth-child(3),
+        .dashboard-table td:nth-child(4),
+        .dashboard-table td:nth-child(5),
+        .dashboard-table td:nth-child(6),
+        .dashboard-table td:nth-child(7) {
+            white-space: nowrap;
+            word-break: normal;
+        }
+
+        .dashboard-table th:nth-child(3),
+        .dashboard-table td:nth-child(3) { min-width: 110px; }
+        .dashboard-table th:nth-child(4),
+        .dashboard-table td:nth-child(4) { min-width: 85px; }
+        .dashboard-table th:nth-child(5),
+        .dashboard-table td:nth-child(5) { min-width: 85px; }
+        .dashboard-table th:nth-child(6),
+        .dashboard-table td:nth-child(6) { min-width: 100px; }
+        .dashboard-table th:nth-child(7),
+        .dashboard-table td:nth-child(7) { min-width: 95px; }
+
+        .dashboard-table thead th {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            box-shadow: 0 1px 0 rgba(150, 75, 0, 0.08);
+        }
+
+        .dashboard-table tbody tr:nth-child(even) td {
+            background: rgba(255, 248, 225, 0.35);
+        }
+
+        .filter-input {
+            width: 100%;
+            border-radius: 12px;
+            border: 1px solid rgba(150, 75, 0, 0.18);
+            background: rgba(255, 253, 245, 0.9);
+            padding: 10px 12px;
+            font-size: 13px;
+            color: var(--text);
+            outline: none;
+            transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+        }
+
+        .filter-input:focus {
+            border-color: rgba(253, 184, 19, 0.8);
+            box-shadow: 0 0 0 3px rgba(253, 184, 19, 0.22);
+            transform: translateY(-1px);
+        }
+
+        .filter-label {
+            font-size: 11px;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: rgba(78, 52, 46, 0.75);
+            font-weight: 700;
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        @keyframes iconBreathe {
+            0%, 100% { transform: translateY(0); opacity: 0.9; }
+            50% { transform: translateY(-1px); opacity: 1; }
+        }
+
+        .icon-animate {
+            animation: iconBreathe 1.8s ease-in-out infinite;
+        }
+
+        .btn-primary {
+            border-radius: 12px;
+            padding: 10px 14px;
+            font-weight: 700;
+            font-size: 13px;
+            color: white;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+            border: 1px solid rgba(253, 184, 19, 0.25);
+            box-shadow: 0 10px 20px -10px rgba(150, 75, 0, 0.35);
+            transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 16px 28px -16px rgba(150, 75, 0, 0.45);
+            filter: saturate(1.05);
+        }
+
+        .btn-ghost {
+            border-radius: 12px;
+            padding: 10px 14px;
+            font-weight: 700;
+            font-size: 13px;
+            color: var(--primary-dark);
+            background: rgba(253, 184, 19, 0.14);
+            border: 1px solid rgba(150, 75, 0, 0.18);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .btn-ghost:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 12px 20px -16px rgba(150, 75, 0, 0.35);
+        }
+        
+        html { scroll-behavior: smooth; }
+    </style>
+</head>
+<body class="min-h-screen flex">
+
+    <main class="relative z-10 flex-1 overflow-y-auto" style="background-color: #4E342E;">
+        <div class="px-3 pt-3 pb-0">
+            <div class="bg-white/95 backdrop-blur shadow-lg rounded-xl border flex items-center justify-between gap-3 px-4 py-3" style="border-color: rgba(150, 75, 0, 0.2);">
+                <div class="min-w-0 flex items-center gap-3">
+                    <div class="header-logo-box p-1.5 rounded-lg" style="min-width: 48px; min-height: 48px;">
+                        <img src="Picture1.png" alt="AWWA" class="w-10 h-10 object-contain" onerror="this.onerror=null; this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2248%22 height=%2248%22%3E%3Ccircle cx=%2224%22 cy=%2224%22 r=%2221%22 fill=%22%23FDB813%22/%3E%3Ctext x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 dy=%22.3em%22 font-size=%2212%22 fill=%22%23964B00%22 font-weight=%22bold%22%3EAW%3C/text%3E%3C/svg%3E';">
+                    </div>
+                    <div class="min-w-0">
+                        <h2 class="text-xl font-bold gradient-text leading-tight">AWWA Dashboard</h2>
+                        <p class="text-xs mt-0.5 truncate" style="color: var(--text);">Your Conversation Analytics for Badi-Didi</p>
+                        <p class="text-[11px] mt-0.5 header-date" style="color: var(--primary); opacity: 0.85;">Loading...</p>
+                    </div>
+                </div>
+                <nav class="flex items-center gap-2">
+                    <a href="#" id="nav-dashboard" class="nav-tab active flex items-center px-4 py-2 rounded-xl text-sm transition-colors" style="color: var(--text);">
+                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
+                        Dashboard
+                    </a>
+                    <a href="#" id="nav-dashboardcharts" class="nav-tab flex items-center px-4 py-2 rounded-xl text-sm transition-colors" style="color: var(--text);">
+                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2V7m3 10v-4m3 8H3a2 2 0 01-2-2V5a2 2 0 012-2h18a2 2 0 012 2v14a2 2 0 01-2 2z"></path></svg>
+                        DashboardCharts
+                    </a>
+                </nav>
+            </div>
+        </div>
+        <div class="w-full" style="margin: 8px 0 20px 0; padding: 12px 10px 24px 10px;">
+
+        <!-- DASHBOARD SECTION -->
+        <div id="section-dashboard" class="hidden space-y-8 section-transition">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="card stat-card animate-stagger-1 bg-gradient-to-br from-white via-[#FFF8E1]/80 to-white" style="border-left: 4px solid var(--secondary);">
+                <div class="flex items-center justify-between mb-2">
+                    <p class="text-sm font-semibold text-gray-700 uppercase tracking-wide">Total Conversations</p>
+                    <svg class="w-6 h-6 transition-transform hover:scale-110" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="color: var(--accent);"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
+                </div>
+                <p class="stat-value text-4xl font-bold text-gray-900" id="stat-total-chats" style="font-family: 'Playfair Display', serif;">0</p>
+            </div>
+            <div class="card stat-card animate-stagger-2" style="border-left: 4px solid var(--primary);">
+                <p class="text-sm font-semibold text-gray-700 uppercase tracking-wide">Total Messages</p>
+                <p class="stat-value text-4xl font-bold text-gray-900 mt-2" id="stat-total-messages">0</p>
+            </div>
+            <div class="card stat-card animate-stagger-3" style="border-left: 4px solid var(--secondary);">
+                <p class="text-sm font-semibold text-gray-700 uppercase tracking-wide">User vs Assistant</p>
+                <p class="stat-value text-2xl font-bold text-gray-900 mt-2" id="stat-user-assistant">0 / 0</p>
+            </div>
+        </div>
+        <div class="card card-chart animate-stagger-4 relative overflow-hidden glass-card" style="background: linear-gradient(to bottom right, white, rgba(255, 248, 225, 0.6), rgba(255, 253, 245, 0.6));">
+            <div class="absolute top-0 right-0 w-40 h-40 rounded-full blur-2xl" style="background: linear-gradient(to bottom right, rgba(253, 184, 19, 0.08), rgba(150, 75, 0, 0.05));"></div>
+            <div class="relative z-10 flex items-center justify-between mb-4">
+                <div>
+                    <h3 class="text-2xl font-bold text-gray-900" style="font-family: 'Playfair Display', serif;">User Growth Trend</h3>
+                    <p class="text-sm text-gray-600 mt-1 font-medium" id="growth-subtitle">Cumulative Growth</p>
+                </div>
+                <div class="w-12 h-12 rounded-xl flex items-center justify-center shadow-lg flex-shrink-0" style="background: linear-gradient(to bottom right, var(--secondary), var(--primary));">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
+                </div>
+            </div>
+            <div class="relative h-72 w-full"><canvas id="chart-growth-trend"></canvas></div>
+            <p class="text-xs text-center text-gray-600 mt-4 font-medium" id="growth-footer">Cumulative conversations over time</p>
+        </div>
+        <div class="card card-chart animate-stagger-5">
+            <h3 class="text-lg font-bold text-gray-900 mb-4">Peak Hours</h3>
+            <div class="chart-container relative h-64"><canvas id="chart-peak-hours"></canvas></div>
+            <p class="text-xs text-gray-500 mt-2">Messages by hour of day (IST)</p>
+        </div>
+
+        <!-- Detailed Report -->
+        <div class="card mt-8" style="background: linear-gradient(to bottom right, white, rgba(255, 248, 225, 0.8), rgba(255, 253, 245, 0.6)); border: 2px solid rgba(253, 184, 19, 0.5);">
+            <h2 class="text-2xl font-bold gradient-text mb-2">Conversation Analysis</h2>
+            <p class="text-sm" style="color: var(--primary);">Language breakdown, role distribution, and conversation metrics</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="card card-chart">
+                <h3 class="text-lg font-bold text-gray-900 mb-4">Language Distribution</h3>
+                <div class="relative h-64">
+                    <canvas id="chart-language"></canvas>
+                </div>
+                <p class="text-xs text-gray-500 mt-2">Messages by detected language (English, Tamil, Hindi, Telugu, Bengali, Malayalam, Mixed)</p>
+            </div>
+            <div class="card card-chart">
+                <h3 class="text-lg font-bold text-gray-900 mb-4">User vs Assistant</h3>
+                <div class="relative h-64">
+                    <canvas id="chart-role"></canvas>
+                </div>
+                <p class="text-xs text-gray-500 mt-2">Message count by sender</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="card card-chart">
+                <h3 class="text-lg font-bold text-gray-900 mb-4">Messages per Conversation</h3>
+                <div class="relative h-64">
+                    <canvas id="chart-conv-length"></canvas>
+                </div>
+                <p class="text-xs text-gray-500 mt-2">Distribution of conversation lengths</p>
+            </div>
+            <div class="card card-chart">
+                <h3 class="text-lg font-bold text-gray-900 mb-4">Language by Role</h3>
+                <div class="relative h-64">
+                    <canvas id="chart-lang-role"></canvas>
+                </div>
+                <p class="text-xs text-gray-500 mt-2">User vs Assistant language breakdown</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="card card-chart">
+                <h3 class="text-lg font-bold text-gray-900 mb-4">Average Message Length by Language</h3>
+                <div class="relative h-64">
+                    <canvas id="chart-msg-length"></canvas>
+                </div>
+                <p class="text-xs text-gray-500 mt-2">Average word count per message by language</p>
+            </div>
+            <div class="card card-chart">
+                <h3 class="text-lg font-bold text-gray-900 mb-4">Message Length: User vs Badi-Didi</h3>
+                <div class="relative h-64">
+                    <canvas id="chart-role-length"></canvas>
+                </div>
+                <p class="text-xs text-gray-500 mt-2">Average words per message by role</p>
+            </div>
+        </div>
+
+        <div class="card card-chart">
+            <h3 class="text-lg font-bold text-gray-900 mb-4">Conversation Volume (by sequence)</h3>
+            <div class="relative h-48">
+                <canvas id="chart-conv-volume"></canvas>
+            </div>
+            <p class="text-xs text-gray-500 mt-2">Messages per conversation (ordered by chat sequence). Add a <code class="px-1 rounded" style="background: rgba(253, 184, 19, 0.25);">timestamp</code> column to CSV for time-based analysis.</p>
+        </div>
+        </div>
+
+        <div id="section-dashboardcharts" class="hidden space-y-6 section-transition">
+            <div class="card" style="background: linear-gradient(to bottom right, white, rgba(255, 248, 225, 0.8), rgba(255, 253, 245, 0.6)); border: 2px solid rgba(253, 184, 19, 0.5);">
+                <h2 class="text-2xl font-bold gradient-text mb-2">DashboardCharts - Chat Intelligence Table</h2>
+                <p class="text-sm" style="color: var(--primary);">Structured conversation insights with key points, intent, and query topics.</p>
+            </div>
+
+            <div class="card card-chart">
+                <div class="flex flex-col lg:flex-row lg:items-end gap-4">
+                    <div class="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                        <div>
+                            <div class="filter-label">
+                                <svg class="w-4 h-4 icon-animate" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="color: var(--accent);"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z"></path></svg>
+                                Search
+                            </div>
+                            <input id="flt-search" class="filter-input" placeholder="chat_id, intent, summary, topics..." />
+                        </div>
+                        <div>
+                            <div class="filter-label">
+                                <svg class="w-4 h-4 icon-animate" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="color: var(--primary);"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6l4 2"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10z"></path></svg>
+                                Date From
+                            </div>
+                            <input id="flt-from" type="date" class="filter-input" />
+                        </div>
+                        <div>
+                            <div class="filter-label">
+                                <svg class="w-4 h-4 icon-animate" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="color: var(--primary);"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6l4 2"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10z"></path></svg>
+                                Date To
+                            </div>
+                            <input id="flt-to" type="date" class="filter-input" />
+                        </div>
+                        <div>
+                            <div class="filter-label">
+                                <svg class="w-4 h-4 icon-animate" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="color: var(--secondary);"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4h16v16H4z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 8h8M8 12h8M8 16h5"></path></svg>
+                                Language
+                            </div>
+                            <select id="flt-language" class="filter-input">
+                                <option value="">All</option>
+                                <option>English</option>
+                                <option>Tamil</option>
+                                <option>Hindi</option>
+                                <option>Telugu</option>
+                                <option>Bengali</option>
+                                <option>Malayalam</option>
+                                <option>Mixed</option>
+                                <option>Unknown</option>
+                            </select>
+                        </div>
+                        <div>
+                            <div class="filter-label">
+                                <svg class="w-4 h-4 icon-animate" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="color: var(--accent);"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2a1 1 0 01-.293.707L14 13.414V19a1 1 0 01-1.447.894l-3-1.5A1 1 0 019 17.5v-4.086L3.293 6.707A1 1 0 013 6V4z"></path></svg>
+                                Min Duration
+                            </div>
+                            <select id="flt-min-duration" class="filter-input">
+                                <option value="">Any</option>
+                                <option value="1">≥ 1 min</option>
+                                <option value="3">≥ 3 min</option>
+                                <option value="5">≥ 5 min</option>
+                                <option value="10">≥ 10 min</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="flex gap-3 justify-end">
+                        <button id="btn-reset-filters" class="btn-ghost">
+                            Reset
+                        </button>
+                        <button id="btn-export-csv" class="btn-primary flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v12m0 0l4-4m-4 4l-4-4"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"></path></svg>
+                            Export CSV
+                        </button>
+                    </div>
+                </div>
+
+                <div class="mt-4 flex items-center justify-between text-xs" style="color: rgba(78, 52, 46, 0.75);">
+                    <div id="dashboardcharts-count">0 rows</div>
+                    <div class="flex items-center gap-2">
+                        <span class="table-chip" style="background: rgba(150, 75, 0, 0.08); border-color: rgba(150, 75, 0, 0.16);">Tip</span>
+                        Use search + date range to quickly find chats.
+                    </div>
+                </div>
+            </div>
+
+            <div class="card card-chart overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="dashboard-table min-w-full w-full border-separate border-spacing-0">
+                        <thead>
+                            <tr>
+                                <th class="text-left p-3 border-b border-amber-200/40">chat_id</th>
+                                <th class="text-left p-3 border-b border-amber-200/40">agent_id</th>
+                                <th class="text-left p-3 border-b border-amber-200/40">Date of Chat</th>
+                                <th class="text-left p-3 border-b border-amber-200/40">Start Time</th>
+                                <th class="text-left p-3 border-b border-amber-200/40">End Time</th>
+                                <th class="text-left p-3 border-b border-amber-200/40">Duration (min)</th>
+                                <th class="text-left p-3 border-b border-amber-200/40">language</th>
+                                <th class="text-left p-3 border-b border-amber-200/40">Key Points</th>
+                                <th class="text-left p-3 border-b border-amber-200/40">user_intent</th>
+                                <th class="text-left p-3 border-b border-amber-200/40">Response_Summary</th>
+                                <th class="text-left p-3 border-b border-amber-200/40">Number of User Chat Messages</th>
+                                <th class="text-left p-3 border-b border-amber-200/40">Query Topics</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dashboardcharts-table-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Loading State -->
+        <div id="loading-state" class="card text-center py-16">
+            <div class="flex flex-col items-center gap-6">
+                <div class="flex gap-2">
+                    <span class="loading-dot w-3 h-3 rounded-full" style="background: var(--primary);"></span>
+                    <span class="loading-dot w-3 h-3 rounded-full" style="background: var(--secondary);"></span>
+                    <span class="loading-dot w-3 h-3 rounded-full" style="background: var(--accent);"></span>
+                </div>
+                <p class="font-medium text-lg" style="color: var(--text);">Loading conversations...</p>
+                <p class="text-sm opacity-70" style="color: var(--primary);">Analyzing Badi-Didi chat data</p>
+            </div>
+        </div>
+
+        <!-- Error State -->
+        <div id="error-state" class="card text-center py-12 hidden">
+            <p class="text-red-600 font-semibold mb-2">Failed to load conversation data</p>
+            <p class="text-gray-600 text-sm mb-4" id="error-message"></p>
+            <button onclick="loadData()" class="px-6 py-2 text-white rounded-xl transition-colors font-medium" style="background: var(--primary);" onmouseover="this.style.background='var(--primary-dark)'" onmouseout="this.style.background='var(--primary)'">
+                Retry
+            </button>
+        </div>
+
+        </div>
+    </main>
+
+    <script>
+        let allConversations = [];
+        // Backend API (optional): set when using the Node.js Google Sheets backend
+        const API_BASE_URL = 'http://localhost:3001';  // e.g. 'http://localhost:3001' or 'https://your-api.railway.app'
+        const API_KEY = '2311443287592038';       // Optional: match backend's API_KEY for auth
+        const AUTO_REFRESH_MS = 30000;            // Live sync interval (30s)
+        let refreshTimer = null;
+        const DATA_PATHS = [
+            ...(API_BASE_URL ? [API_BASE_URL + '/api/conversations'] : []),
+            'Badi-Didi - Sheet2.csv',
+            '../Badi-Didi - Sheet2.csv',
+            'webhook-data.json'
+        ];
+
+        function parseCSV(text) {
+            const result = Papa.parse(text.trim().replace(/^\ufeff/, ''), { header: true, skipEmptyLines: true });
+            if (result.errors.length) {
+                console.warn('CSV parse warnings:', result.errors);
+            }
+            return result.data || [];
+        }
+
+        function getMessageText(row) {
+            return (row.coversation || row.conversation || '').trim();
+        }
+
+        function groupByChatId(rows) {
+            const groups = {};
+            rows.forEach(row => {
+                const chatId = row.chat_id || '';
+                if (!chatId) return;
+                if (!groups[chatId]) {
+                    groups[chatId] = { messages: [], location: row.location || row.region || 'Unknown' };
+                }
+                const createdAt = row.created_at;
+                groups[chatId].messages.push({
+                    message_id: row.message_id,
+                    role: (row.role || '').toLowerCase(),
+                    text: getMessageText(row),
+                    created_at: (typeof createdAt === 'string' && createdAt.trim()) ? createdAt.trim() : (createdAt || null)
+                });
+            });
+            return groups;
+        }
+
+        function parseWebhookPayload(json) {
+            const arr = Array.isArray(json) ? json : [json];
+            const rows = [];
+            arr.forEach(item => {
+                const body = item.body || item;
+                const headers = item.headers || body.headers || {};
+                const chatId = body.chat_id || headers['x-did-correlationid'] || '';
+                const chatHistory = body.chat_history || body;
+                const messages = chatHistory.messages || [];
+                const location = headers['x-forwarded-for'] ? 'IP:' + headers['x-forwarded-for'] : (body.location || 'Unknown');
+                messages.forEach(m => {
+                    rows.push({
+                        chat_id: chatId,
+                        message_id: m.id || '',
+                        role: (m.role || '').toLowerCase(),
+                        coversation: m.content || '',
+                        created_at: m.created_at || chatHistory.created,
+                        location: location
+                    });
+                });
+            });
+            return rows;
+        }
+
+        function formatMessageText(text) {
+            if (!text) return '';
+            return text
+                .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+                .replace(/\n/g, '<br>');
+        }
+
+        function renderConversation(chatId, messages) {
+            const firstUserMsg = messages.find(m => m.role === 'user')?.text || 'No preview';
+            const preview = firstUserMsg.length > 80 ? firstUserMsg.substring(0, 80) + '...' : firstUserMsg;
+            const userCount = messages.filter(m => m.role === 'user').length;
+            const assistantCount = messages.filter(m => m.role === 'assistant').length;
+            const safeId = escapeHtml(chatId);
+
+            return `
+                <div class="card conversation-card expanded" data-chat-id="${safeId}">
+                    <div class="cursor-pointer toggle-trigger" data-chat-id="${safeId}">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-mono px-2 py-1 rounded" style="color: var(--primary); background: rgba(253, 184, 19, 0.2);">${chatId}</span>
+                            <span class="text-xs text-gray-500">${userCount} user · ${assistantCount} assistant</span>
+                        </div>
+                        <p class="text-sm text-gray-700 line-clamp-2">${escapeHtml(preview)}</p>
+                        <div class="flex items-center mt-2" style="color: var(--primary);">
+                            <svg class="w-4 h-4 mr-1 transition-transform chevron-icon" data-chat-id="${safeId}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                            </svg>
+                            <span class="text-xs font-medium">Expand</span>
+                        </div>
+                    </div>
+                    <div class="chat-messages mt-6 space-y-4 pt-6 border-t" style="border-color: rgba(150, 75, 0, 0.15);">
+                        ${messages.map(m => `
+                            <div class="flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}">
+                                <div class="chat-bubble-${m.role} px-4 py-3 shadow-sm">
+                                    <span class="text-xs font-semibold opacity-80 block mb-1">${m.role === 'user' ? 'User' : 'Badi-Didi'}</span>
+                                    <div class="text-sm leading-relaxed">${formatMessageText(m.text)}</div>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function toggleConversation(chatId) {
+            const card = document.querySelector(`.conversation-card[data-chat-id="${chatId}"]`);
+            const chevron = document.querySelector(`.chevron-icon[data-chat-id="${chatId}"]`);
+            if (card) {
+                card.classList.toggle('collapsed');
+                card.classList.toggle('expanded');
+                if (chevron) {
+                    chevron.style.transform = card.classList.contains('collapsed') ? 'rotate(-90deg)' : 'rotate(0deg)';
+                }
+            }
+        }
+
+        function filterConversations(searchTerm) {
+            const term = (searchTerm || '').toLowerCase().trim();
+            if (!term) {
+                return allConversations;
+            }
+            return allConversations.filter(conv => {
+                return conv.messages.some(m => m.text.toLowerCase().includes(term));
+            });
+        }
+
+        function renderConversations(conversations) {
+            const container = document.getElementById('conversations-list');
+            container.innerHTML = conversations.map(c => 
+                renderConversation(c.chatId, c.messages)
+            ).join('');
+        }
+
+        function animateValue(el, start, end, duration) {
+            const startTime = performance.now();
+            function update(currentTime) {
+                const elapsed = currentTime - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const easeOut = 1 - Math.pow(1 - progress, 3);
+                const value = Math.round(start + (end - start) * easeOut);
+                el.textContent = value;
+                if (progress < 1) requestAnimationFrame(update);
+            }
+            requestAnimationFrame(update);
+        }
+
+        function updateStats(conversations) {
+            const totalChats = conversations.length;
+            const totalMessages = conversations.reduce((sum, c) => sum + c.messages.length, 0);
+            const userMessages = conversations.reduce((sum, c) => 
+                sum + c.messages.filter(m => m.role === 'user').length, 0);
+            const assistantMessages = totalMessages - userMessages;
+
+            const chatsEl = document.getElementById('stat-total-chats');
+            const msgsEl = document.getElementById('stat-total-messages');
+            const uaEl = document.getElementById('stat-user-assistant');
+            
+            animateValue(chatsEl, 0, totalChats, 800);
+            animateValue(msgsEl, 0, totalMessages, 1000);
+            uaEl.textContent = '0 / 0';
+            setTimeout(() => {
+                uaEl.textContent = `${userMessages} / ${assistantMessages}`;
+            }, 600);
+        }
+
+        function loadData() {
+            document.getElementById('loading-state').classList.remove('hidden');
+            document.getElementById('error-state').classList.add('hidden');
+
+            const tryFetch = (paths, idx = 0) => {
+                if (idx >= paths.length) return Promise.reject(new Error('Data file not found. Place Badi-Didi - Sheet2.csv or webhook-data.json in the same folder.'));
+                const url = paths[idx];
+                const opts = {};
+                if (API_KEY && (url.startsWith('http://') || url.startsWith('https://'))) {
+                    opts.headers = { 'X-Api-Key': API_KEY };
+                }
+                return fetch(url, opts)
+                    .then(res => {
+                        if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+                        return res.text();
+                    })
+                    .catch(err => idx + 1 < paths.length ? tryFetch(paths, idx + 1) : Promise.reject(err));
+            };
+            tryFetch(DATA_PATHS)
+                .then(text => {
+                    try {
+                        let rows;
+                        const trimmed = (text || '').trim();
+                        if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+                            try {
+                                rows = parseWebhookPayload(JSON.parse(trimmed));
+                            } catch (_) {
+                                rows = parseCSV(text);
+                            }
+                        } else {
+                            rows = parseCSV(text);
+                        }
+                        const groups = groupByChatId(rows);
+                        allConversations = Object.entries(groups).map(([chatId, g]) => ({
+                            chatId,
+                            location: g.location || 'Unknown',
+                            messages: (g.messages || g).sort((a, b) => 
+                                (a.message_id || '').localeCompare(b.message_id || '')
+                            )
+                        }));
+
+                        document.getElementById('loading-state').classList.add('hidden');
+                        updateStats(allConversations);
+                        updateHeaderDate(allConversations);
+                        renderDashboardCharts();
+                        renderReportCharts();
+                        buildDashboardChartsRows();
+                        attachDashboardChartsFilterHandlers();
+                        renderDashboardChartsTable();
+                        showSection('dashboard');
+                    } catch (err) {
+                        console.error(err);
+                        document.getElementById('loading-state').classList.add('hidden');
+                        document.getElementById('error-state').classList.remove('hidden');
+                        document.getElementById('error-message').textContent = err.message || 'Invalid data or time value. Check CSV created_at format (ISO: 2026-03-18T05:56:25.082Z).';
+                    }
+                })
+                .catch(err => {
+                    console.error('Load error:', err);
+                    document.getElementById('loading-state').classList.add('hidden');
+                    document.getElementById('error-state').classList.remove('hidden');
+                    document.getElementById('error-message').textContent = err.message;
+
+                    if (err.message.includes('HTTP') || err.message.includes('fetch')) {
+                        document.getElementById('error-message').textContent += 
+                            ' Open via a local server (e.g. cd AstroReport && python -m http.server 8000) and visit http://localhost:8000/awwa-conversations.html';
+                    }
+                });
+        }
+
+        function startAutoRefresh() {
+            if (refreshTimer) return;
+            refreshTimer = setInterval(() => {
+                // Silent refresh for real-time Google Sheet updates
+                loadData();
+            }, AUTO_REFRESH_MS);
+        }
+
+        document.getElementById('nav-dashboard').addEventListener('click', (e) => { e.preventDefault(); showSection('dashboard'); });
+        document.getElementById('nav-dashboardcharts').addEventListener('click', (e) => { e.preventDefault(); showSection('dashboardcharts'); });
+
+        function showSection(id) {
+            const dash = document.getElementById('section-dashboard');
+            const table = document.getElementById('section-dashboardcharts');
+            if (dash) dash.classList.add('hidden');
+            if (table) table.classList.add('hidden');
+
+            const target = id === 'dashboardcharts' ? table : dash;
+            target.classList.remove('hidden');
+            target.classList.remove('section-transition');
+            void target.offsetWidth;
+            target.classList.add('section-transition');
+
+            document.querySelectorAll('.nav-tab').forEach(el => el.classList.remove('active'));
+            document.getElementById('nav-' + id)?.classList.add('active');
+            document.getElementById('btn-' + id)?.classList.add('active');
+
+            if (id === 'dashboardcharts') {
+                // Ensure table is rendered with current filters when tab opens
+                renderDashboardChartsTable();
+            }
+        }
+
+        function updateHeaderDate(conversations) {
+            const dates = conversations.flatMap(c => 
+                c.messages.map(m => safeParseDate(m.created_at)).filter(Boolean)
+            );
+            if (dates.length === 0) return;
+            const min = new Date(Math.min(...dates.map(d => d.getTime())));
+            const max = new Date(Math.max(...dates.map(d => d.getTime())));
+            const fmt = d => d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' });
+            const el = document.querySelector('.header-date');
+            if (el) el.textContent = fmt(min) + ' - ' + fmt(max);
+        }
+
+        function safeParseDate(val) {
+            if (val == null) return null;
+            const str = typeof val === 'string' ? val.trim() : String(val);
+            if (!str) return null;
+            const d = new Date(str);
+            return isNaN(d.getTime()) ? null : d;
+        }
+
+        let dashboardCharts = {};
+        function renderDashboardCharts() {
+            if (allConversations.length === 0) return;
+            const allMessages = allConversations.flatMap(c => c.messages);
+            const convDates = allConversations.map(c => {
+                const dates = c.messages.map(m => safeParseDate(m.created_at)).filter(Boolean);
+                if (dates.length === 0) return null;
+                const earliest = dates.reduce((min, d) => (d < min ? d : min), dates[0]);
+                return earliest;
+            }).filter(Boolean);
+            const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+            function formatDateLabel(isoStr) {
+                const d = new Date(isoStr + 'T12:00:00Z');
+                return dayNames[d.getUTCDay()] + ' ' + d.getUTCDate();
+            }
+            let growthLabels, growthData, dateRangeStart, dateRangeEnd, totalCount;
+            if (convDates.length > 0) {
+                const dateCounts = {};
+                convDates.forEach(d => {
+                    try {
+                        const key = d.toISOString().split('T')[0];
+                        dateCounts[key] = (dateCounts[key] || 0) + 1;
+                    } catch (_) {}
+                });
+                const sortedDates = Object.keys(dateCounts).sort();
+                let cumul = 0;
+                growthLabels = sortedDates.map(formatDateLabel);
+                growthData = sortedDates.map(d => { cumul += dateCounts[d]; return cumul; });
+                dateRangeStart = sortedDates[0];
+                dateRangeEnd = sortedDates[sortedDates.length - 1];
+                totalCount = cumul;
+            } else {
+                growthLabels = allConversations.map((_, i) => 'Conv ' + (i + 1));
+                growthData = growthLabels.map((_, i) => i + 1);
+                dateRangeStart = dateRangeEnd = null;
+                totalCount = allConversations.length;
+            }
+
+            const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+            function formatFullDate(isoStr) {
+                const d = new Date(isoStr + 'T12:00:00Z');
+                return monthNames[d.getUTCMonth()] + ' ' + d.getUTCDate() + ', ' + d.getUTCFullYear();
+            }
+            const subEl = document.getElementById('growth-subtitle');
+            const footEl = document.getElementById('growth-footer');
+            if (subEl) subEl.textContent = dateRangeStart && dateRangeEnd ? 
+                'Cumulative Growth (' + formatFullDate(dateRangeStart) + ' - ' + formatFullDate(dateRangeEnd) + ')' : 'Cumulative Growth';
+            if (footEl) footEl.textContent = totalCount + ' total conversations' + 
+                (dateRangeStart && dateRangeEnd ? ' from ' + formatFullDate(dateRangeStart) + ' to ' + formatFullDate(dateRangeEnd) : '');
+
+            if (dashboardCharts.growth) dashboardCharts.growth.destroy();
+            dashboardCharts.growth = new Chart(document.getElementById('chart-growth-trend'), {
+                type: 'line',
+                data: {
+                    labels: growthLabels,
+                    datasets: [{
+                        label: 'Cumulative Conversations',
+                        data: growthData,
+                        borderColor: '#964B00',
+                        backgroundColor: 'rgba(150, 75, 0, 0.15)',
+                        fill: true,
+                        tension: 0.4,
+                        pointBackgroundColor: '#FDB813',
+                        pointBorderColor: '#fff',
+                        pointBorderWidth: 2,
+                        pointRadius: 5,
+                        pointHoverRadius: 8,
+                        pointHoverBackgroundColor: '#FB8C00'
+                    }]
+                },
+                options: {
+                    animation: { duration: 1200 },
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: { legend: { display: false }, tooltip: { backgroundColor: 'rgba(78, 52, 46, 0.95)', padding: 12, cornerRadius: 8 } },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { borderDash: [2, 4], color: 'rgba(150, 75, 0, 0.08)' },
+                            ticks: { color: '#4E342E', font: { weight: '600' } }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: '#4E342E', font: { weight: '600', size: 10 }, maxRotation: 45, minRotation: 45 }
+                        }
+                    }
+                }
+            });
+
+            const hourlyData = Array(24).fill(0);
+            allMessages.forEach(m => {
+                const d = safeParseDate(m.created_at);
+                if (d) {
+                    const hour = d.getUTCHours() + 5.5;
+                    const istHour = (Math.floor(hour) + 24) % 24;
+                    hourlyData[istHour]++;
+                }
+            });
+            const hourLabels = Array.from({ length: 24 }, (_, i) => {
+                const h = i % 12 || 12;
+                return h + ':00 ' + (i < 12 ? 'AM' : 'PM') + ' IST';
+            });
+
+            if (dashboardCharts.hours) dashboardCharts.hours.destroy();
+            dashboardCharts.hours = new Chart(document.getElementById('chart-peak-hours'), {
+                type: 'bar',
+                data: {
+                    labels: hourLabels,
+                    datasets: [{ label: 'Messages', data: hourlyData, backgroundColor: 'rgba(253, 184, 19, 0.7)', borderRadius: 6, hoverBackgroundColor: 'rgba(251, 140, 0, 0.9)' }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: 1000 },
+                    plugins: { tooltip: { backgroundColor: 'rgba(78, 52, 46, 0.95)', padding: 12, cornerRadius: 8 } },
+                    scales: { y: { beginAtZero: true, grid: { color: 'rgba(150, 75, 0, 0.08)' } }, x: { grid: { display: false } } }
+                }
+            });
+        }
+
+        function detectLanguage(text) {
+            if (!text || !text.trim()) return 'Unknown';
+            let tamil = 0, hindi = 0, telugu = 0, bengali = 0, malayalam = 0, english = 0;
+            for (const c of text) {
+                const code = c.charCodeAt(0);
+                if (code >= 0x0B80 && code <= 0x0BFF) tamil++;
+                else if (code >= 0x0900 && code <= 0x097F) hindi++;
+                else if (code >= 0x0C00 && code <= 0x0C7F) telugu++;
+                else if (code >= 0x0980 && code <= 0x09FF) bengali++;
+                else if (code >= 0x0D00 && code <= 0x0D7F) malayalam++;
+                else if ((code >= 0x0041 && code <= 0x005A) || (code >= 0x0061 && code <= 0x007A) || (code >= 0x00C0 && code <= 0x024F)) english++;
+            }
+            const indic = { Tamil: tamil, Hindi: hindi, Telugu: telugu, Bengali: bengali, Malayalam: malayalam };
+            const total = tamil + hindi + telugu + bengali + malayalam + english;
+            if (total === 0) return 'Unknown';
+            const indicCount = [tamil, hindi, telugu, bengali, malayalam].filter(x => x > 0).length;
+            const hasMultiple = indicCount >= 2 || (indicCount >= 1 && english > 0 && total > 5);
+            if (hasMultiple && total > 3) return 'Mixed';
+            if (tamil > 0 && tamil >= Math.max(hindi, telugu, bengali, malayalam, english)) return 'Tamil';
+            if (hindi > 0 && hindi >= Math.max(tamil, telugu, bengali, malayalam, english)) return 'Hindi';
+            if (telugu > 0 && telugu >= Math.max(tamil, hindi, bengali, malayalam, english)) return 'Telugu';
+            if (bengali > 0 && bengali >= Math.max(tamil, hindi, telugu, malayalam, english)) return 'Bengali';
+            if (malayalam > 0 && malayalam >= Math.max(tamil, hindi, telugu, bengali, english)) return 'Malayalam';
+            return 'English';
+        }
+
+        function wordCount(text) {
+            return (text || '').trim().split(/\s+/).filter(Boolean).length;
+        }
+
+        let reportCharts = {};
+
+        function inferTopics(text) {
+            const t = (text || '').toLowerCase();
+            const topics = [];
+            if (t.includes('fee') || t.includes('concession') || t.includes('scholarship')) topics.push('Fee concession');
+            if (t.includes('education') || t.includes('college') || t.includes('admission') || t.includes('mba')) topics.push('Education');
+            if (t.includes('medical')) topics.push('Medical aid');
+            if (t.includes('membership')) topics.push('Membership');
+            if (topics.length === 0) topics.push('General inquiry');
+            return [...new Set(topics)];
+        }
+
+        function formatPipeChips(text) {
+            return (text || '').split('|').map(s => s.trim()).filter(Boolean).map(s => `<span class="table-chip">${escapeHtml(s)}</span>`).join('');
+        }
+
+        let dashboardChartsRows = [];
+
+        function buildDashboardChartsRows() {
+            dashboardChartsRows = allConversations.map(conv => {
+                const userMsgs = conv.messages.filter(m => m.role === 'user');
+                const assistantMsgs = conv.messages.filter(m => m.role === 'assistant');
+                const dated = conv.messages
+                    .map(m => ({ ...m, d: safeParseDate(m.created_at) }))
+                    .filter(m => m.d)
+                    .sort((a, b) => a.d - b.d);
+                const start = dated[0]?.d || null;
+                const end = dated[dated.length - 1]?.d || null;
+                const durationMs = (start && end) ? Math.max(0, end - start) : 0;
+                const durationMin = durationMs ? Math.round(durationMs / 60000) : 0;
+                const durationSecTotal = durationMs ? Math.round(durationMs / 1000) : 0;
+                const mm = Math.floor(durationSecTotal / 60);
+                const ss = durationSecTotal % 60;
+                const durationLabel = durationSecTotal ? `${mm}:${ss.toString().padStart(2, '0')}` : '-';
+
+                const allText = conv.messages.map(m => m.text || '').join(' ');
+                const lang = detectLanguage(allText);
+                const primaryUserText = userMsgs.map(m => m.text).join(' | ');
+                const topics = inferTopics(primaryUserText);
+                const keyPoints = topics.map(t => `Inquiry about ${t.toLowerCase()}`).join(' | ');
+                const userIntent = userMsgs[0]?.text || 'General assistance request';
+                const responseSummary = assistantMsgs[0]?.text || 'No assistant response available';
+
+                const chatDate = start ? start.toISOString().slice(0, 10) : '';
+                const startTime = start ? start.toTimeString().slice(0, 8) : '';
+                const endTime = end ? end.toTimeString().slice(0, 8) : '';
+
+                return {
+                    chat_id: conv.chatId,
+                    agent_id: 'v2_agt_BxTiP2uP',
+                    chat_date: chatDate,
+                    start_time: startTime,
+                    end_time: endTime,
+                    duration_min: durationMin,
+                    duration_label: durationLabel,
+                    language: lang,
+                    key_points: keyPoints,
+                    user_intent: userIntent,
+                    response_summary: responseSummary,
+                    user_msg_count: userMsgs.length,
+                    query_topics: topics,
+                    _search_blob: [
+                        conv.chatId,
+                        lang,
+                        keyPoints,
+                        userIntent,
+                        responseSummary,
+                        topics.join(', ')
+                    ].join(' ').toLowerCase()
+                };
+            }).sort((a, b) => (b.chat_date || '').localeCompare(a.chat_date || ''));
+        }
+
+        function getFilters() {
+            const byId = id => document.getElementById(id);
+            const search = (byId('flt-search')?.value || '').toLowerCase().trim();
+            const from = byId('flt-from')?.value || '';
+            const to = byId('flt-to')?.value || '';
+            const language = byId('flt-language')?.value || '';
+            const minDur = parseInt(byId('flt-min-duration')?.value || '', 10);
+            return { search, from, to, language, minDur: isNaN(minDur) ? null : minDur };
+        }
+
+        function applyTableFilters(rows) {
+            const { search, from, to, language, minDur } = getFilters();
+            return rows.filter(r => {
+                if (language && r.language !== language) return false;
+                if (minDur != null && (r.duration_min || 0) < minDur) return false;
+                if (from && r.chat_date && r.chat_date < from) return false;
+                if (to && r.chat_date && r.chat_date > to) return false;
+                if (search && !r._search_blob.includes(search)) return false;
+                return true;
+            });
+        }
+
+        function renderDashboardChartsTable() {
+            const body = document.getElementById('dashboardcharts-table-body');
+            if (!body) return;
+
+            const rows = applyTableFilters(dashboardChartsRows);
+            const countEl = document.getElementById('dashboardcharts-count');
+            if (countEl) countEl.textContent = rows.length + ' rows';
+
+            const fmt = s => s ? s : '-';
+            body.innerHTML = rows.map(r => `
+                <tr class="border-b border-amber-100/40">
+                    <td class="p-3 border-b border-amber-100/40 font-mono">
+                        <div class="flex items-center gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary);"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/><path d="m9 12 2 2 4-4"/></svg>
+                            <span>${escapeHtml(r.chat_id)}</span>
+                        </div>
+                    </td>
+                    <td class="p-3 border-b border-amber-100/40 font-mono">
+                        <div class="flex items-center gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent);"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
+                            <span>${escapeHtml(r.agent_id)}</span>
+                        </div>
+                    </td>
+                    <td class="p-3 border-b border-amber-100/40">
+                        <div class="flex items-center gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary-dark);"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/></svg>
+                            <span>${fmt(r.chat_date)}</span>
+                        </div>
+                    </td>
+                    <td class="p-3 border-b border-amber-100/40">${fmt(r.start_time)}</td>
+                    <td class="p-3 border-b border-amber-100/40">${fmt(r.end_time)}</td>
+                    <td class="p-3 border-b border-amber-100/40">
+                        <div class="inline-flex items-center gap-1 px-2 py-1 rounded-full" style="background: rgba(253, 184, 19, 0.12);">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary-dark);"><path d="M12 2a10 10 0 0 1 7.38 16.75"/><path d="M12 6v6l4 2"/><path d="M2.5 8.875a10 10 0 0 0-.5 3"/><path d="M2.83 16a10 10 0 0 0 2.43 3.4"/><path d="M4.636 5.235a10 10 0 0 1 .891-.857"/><path d="M8.644 21.42a10 10 0 0 0 7.631-.38"/></svg>
+                            <span>${fmt(r.duration_label)}</span>
+                        </div>
+                    </td>
+                    <td class="p-3 border-b border-amber-100/40">
+                        <div class="inline-flex items-center gap-1 px-2 py-1 rounded-full" style="background: rgba(150, 75, 0, 0.06);">
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="color: var(--primary);"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2a10 10 0 00-3.546 19.348c.56.103.766-.243.766-.54 0-.266-.01-1.155-.015-2.096-3.117.678-3.777-1.503-3.777-1.503-.51-1.295-1.244-1.64-1.244-1.64-.998-.682.076-.668.076-.668 1.104.078 1.684 1.16 1.684 1.16.982 1.682 2.577 1.196 3.206.915.1-.712.384-1.197.698-1.473-2.488-.283-5.1-1.244-5.1-5.533 0-1.223.438-2.223 1.157-3.007-.116-.284-.502-1.426.11-2.97 0 0 .946-.304 3.1 1.148A10.786 10.786 0 0112 6.844c.958.004 1.924.13 2.826.382 2.15-1.452 3.095-1.148 3.095-1.148.615 1.544.229 2.686.113 2.97.72.784 1.155 1.784 1.155 3.007 0 4.3-2.617 5.247-5.112 5.524.396.34.75 1.01.75 2.037 0 1.47-.013 2.653-.013 3.012 0 .299.202.648.772.538A10.003 10.003 0 0012 2z"></path></svg>
+                            <span>${escapeHtml(r.language)}</span>
+                        </div>
+                    </td>
+                    <td class="p-3 border-b border-amber-100/40 max-w-[420px]">${formatPipeChips(r.key_points)}</td>
+                    <td class="p-3 border-b border-amber-100/40 max-w-[420px]">${escapeHtml(r.user_intent)}</td>
+                    <td class="p-3 border-b border-amber-100/40 max-w-[420px]">${escapeHtml(r.response_summary)}</td>
+                    <td class="p-3 border-b border-amber-100/40 text-center">${r.user_msg_count}</td>
+                    <td class="p-3 border-b border-amber-100/40">${escapeHtml(r.query_topics.join(', '))}</td>
+                </tr>
+            `).join('');
+        }
+
+        function attachDashboardChartsFilterHandlers() {
+            const ids = ['flt-search','flt-from','flt-to','flt-language','flt-min-duration'];
+            ids.forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.addEventListener('input', () => renderDashboardChartsTable());
+                el.addEventListener('change', () => renderDashboardChartsTable());
+            });
+
+            document.getElementById('btn-reset-filters')?.addEventListener('click', () => {
+                const byId = id => document.getElementById(id);
+                ['flt-search','flt-from','flt-to','flt-language','flt-min-duration'].forEach(id => {
+                    const el = byId(id);
+                    if (!el) return;
+                    el.value = '';
+                });
+                renderDashboardChartsTable();
+            });
+
+            document.getElementById('btn-export-csv')?.addEventListener('click', () => exportDashboardChartsCSV());
+        }
+
+        function exportDashboardChartsCSV() {
+            const rows = applyTableFilters(dashboardChartsRows);
+            const header = ['chat_id','agent_id','Date of Chat','Start Time','End Time','Duration (min)','language','Key Points','user_intent','Response_Summary','Number of User Chat Messages','Query Topics'];
+            const esc = (v) => {
+                const s = String(v ?? '');
+                return /[,"\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+            };
+            const csv = [
+                header.join(','),
+                ...rows.map(r => [
+                    r.chat_id,
+                    r.agent_id,
+                    r.chat_date,
+                    r.start_time,
+                    r.end_time,
+                    r.duration_min,
+                    r.language,
+                    r.key_points,
+                    r.user_intent,
+                    r.response_summary,
+                    r.user_msg_count,
+                    r.query_topics.join(', ')
+                ].map(esc).join(','))
+            ].join('\n');
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'dashboardcharts.csv';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+        }
+
+        function renderReportCharts() {
+            const allMessages = allConversations.flatMap(c => c.messages);
+            if (allMessages.length === 0) return;
+
+            const langCounts = { English: 0, Tamil: 0, Hindi: 0, Mixed: 0, Unknown: 0 };
+            allMessages.forEach(m => {
+                const lang = detectLanguage(m.text);
+                langCounts[lang] = (langCounts[lang] || 0) + 1;
+            });
+
+            const roleCounts = { user: 0, assistant: 0 };
+            allMessages.forEach(m => {
+                roleCounts[m.role] = (roleCounts[m.role] || 0) + 1;
+            });
+
+            const convLengths = allConversations.map(c => c.messages.length);
+            const lengthBuckets = {};
+            convLengths.forEach(len => {
+                const key = len <= 2 ? '1-2' : len <= 4 ? '3-4' : len <= 6 ? '5-6' : '7+';
+                lengthBuckets[key] = (lengthBuckets[key] || 0) + 1;
+            });
+
+            const langByRole = { user: {}, assistant: {} };
+            allMessages.forEach(m => {
+                const lang = detectLanguage(m.text);
+                if (!langByRole[m.role][lang]) langByRole[m.role][lang] = 0;
+                langByRole[m.role][lang]++;
+            });
+
+            const avgWordsByLang = {};
+            const langWordSums = {};
+            allMessages.forEach(m => {
+                const lang = detectLanguage(m.text);
+                const words = wordCount(m.text);
+                if (!langWordSums[lang]) langWordSums[lang] = { sum: 0, count: 0 };
+                langWordSums[lang].sum += words;
+                langWordSums[lang].count++;
+            });
+            Object.keys(langWordSums).forEach(lang => {
+                const d = langWordSums[lang];
+                avgWordsByLang[lang] = d.count ? (d.sum / d.count).toFixed(1) : 0;
+            });
+
+            const colors = { English: '#964B00', Tamil: '#FDB813', Hindi: '#059669', Telugu: '#dc2626', Bengali: '#0284c7', Malayalam: '#FB8C00', Mixed: '#d4a574', Unknown: '#9ca3af' };
+            const langLabels = Object.keys(langCounts).filter(k => langCounts[k] > 0);
+            const langData = langLabels.map(l => langCounts[l]);
+
+            if (reportCharts.language) reportCharts.language.destroy();
+            reportCharts.language = new Chart(document.getElementById('chart-language'), {
+                type: 'doughnut',
+                data: {
+                    labels: langLabels,
+                    datasets: [{ data: langData, backgroundColor: langLabels.map(l => colors[l] || '#6b7280'), borderWidth: 2, borderColor: '#fff' }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+            });
+
+            if (reportCharts.role) reportCharts.role.destroy();
+            reportCharts.role = new Chart(document.getElementById('chart-role'), {
+                type: 'pie',
+                data: {
+                    labels: ['User', 'Badi-Didi'],
+                    datasets: [{ data: [roleCounts.user || 0, roleCounts.assistant || 0], backgroundColor: ['#964B00', '#FDB813'], borderWidth: 2, borderColor: '#fff' }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+            });
+
+            const lengthOrder = ['1-2', '3-4', '5-6', '7+'];
+            const lengthLabels = lengthOrder.filter(k => lengthBuckets[k]);
+            const lengthData = lengthLabels.map(k => lengthBuckets[k]);
+
+            if (reportCharts.convLength) reportCharts.convLength.destroy();
+            reportCharts.convLength = new Chart(document.getElementById('chart-conv-length'), {
+                type: 'bar',
+                data: {
+                    labels: lengthLabels,
+                    datasets: [{ label: 'Conversations', data: lengthData, backgroundColor: 'rgba(150, 75, 0, 0.7)', borderColor: '#964B00', borderWidth: 1, borderRadius: 6 }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true }, x: { grid: { display: false } } }
+                }
+            });
+
+            const roleLangLabels = [...new Set([...Object.keys(langByRole.user || {}), ...Object.keys(langByRole.assistant || {})])];
+            if (reportCharts.langRole) reportCharts.langRole.destroy();
+            reportCharts.langRole = new Chart(document.getElementById('chart-lang-role'), {
+                type: 'bar',
+                data: {
+                    labels: roleLangLabels,
+                    datasets: [
+                        { label: 'User', data: roleLangLabels.map(l => (langByRole.user || {})[l] || 0), backgroundColor: 'rgba(150, 75, 0, 0.7)', borderRadius: 6 },
+                        { label: 'Badi-Didi', data: roleLangLabels.map(l => (langByRole.assistant || {})[l] || 0), backgroundColor: 'rgba(253, 184, 19, 0.7)', borderRadius: 6 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom' } },
+                    scales: { y: { beginAtZero: true }, x: { grid: { display: false } } }
+                }
+            });
+
+            const msgLenLabels = Object.keys(avgWordsByLang);
+            const msgLenData = msgLenLabels.map(l => parseFloat(avgWordsByLang[l]));
+
+            if (reportCharts.msgLength) reportCharts.msgLength.destroy();
+            reportCharts.msgLength = new Chart(document.getElementById('chart-msg-length'), {
+                type: 'bar',
+                data: {
+                    labels: msgLenLabels,
+                    datasets: [{ label: 'Avg words', data: msgLenData, backgroundColor: msgLenLabels.map(l => colors[l] || '#6b7280'), borderRadius: 6 }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true }, x: { grid: { display: false } } }
+                }
+            });
+
+            const roleWordSums = { user: 0, assistant: 0 };
+            const roleWordCounts = { user: 0, assistant: 0 };
+            allMessages.forEach(m => {
+                roleWordSums[m.role] += wordCount(m.text);
+                roleWordCounts[m.role]++;
+            });
+            const avgUser = roleWordCounts.user ? (roleWordSums.user / roleWordCounts.user).toFixed(1) : 0;
+            const avgAssistant = roleWordCounts.assistant ? (roleWordSums.assistant / roleWordCounts.assistant).toFixed(1) : 0;
+
+            if (reportCharts.roleLength) reportCharts.roleLength.destroy();
+            reportCharts.roleLength = new Chart(document.getElementById('chart-role-length'), {
+                type: 'bar',
+                data: {
+                    labels: ['User', 'Badi-Didi'],
+                    datasets: [{ label: 'Avg words', data: [parseFloat(avgUser), parseFloat(avgAssistant)], backgroundColor: ['#964B00', '#FDB813'], borderRadius: 6 }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true }, x: { grid: { display: false } } }
+                }
+            });
+
+            const convLabels = allConversations.map((c, i) => 'Conv ' + (i + 1));
+            const convData = allConversations.map(c => c.messages.length);
+
+            if (reportCharts.convVolume) reportCharts.convVolume.destroy();
+            reportCharts.convVolume = new Chart(document.getElementById('chart-conv-volume'), {
+                type: 'bar',
+                data: {
+                    labels: convLabels,
+                    datasets: [{ label: 'Messages', data: convData, backgroundColor: 'rgba(150, 75, 0, 0.6)', borderColor: '#964B00', borderWidth: 1, borderRadius: 4 }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true }, x: { grid: { display: false }, ticks: { maxRotation: 45 } } }
+                }
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadData();
+            startAutoRefresh();
+        });
+    </script>
+</body>
+</html>
